@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "type": "python",
+  "entry": "src/stdio/server_stdio.py",
+  "transport": "stdio",
+  "python": {
+    "venv": ".venv",
+    "requirements": ["-r", "requirements.txt"]
+  }
+}

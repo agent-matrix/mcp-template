@@ -1,0 +1,84 @@
+name: Build and Release Bundles
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  # This job builds all variants in parallel using a matrix
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Define all server types you want to build here
+        type: [sse, stdio]
+    outputs:
+      version: ${{ steps.vars.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set version and name variables
+        id: vars
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "bundle_name=mcp-template-${{ matrix.type }}-${VERSION}" >> $GITHUB_OUTPUT
+          echo "runner_path=src/${{ matrix.type }}/runner.json" >> $GITHUB_OUTPUT
+        shell: bash
+
+      - name: Build and package bundle
+        run: |
+          chmod +x scripts/build_bundle.sh
+          scripts/build_bundle.sh ${{ steps.vars.outputs.version }} ${{ matrix.type }}
+
+      - name: Generate install plan
+        id: plan
+        run: |
+          URL="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.vars.outputs.bundle_name }}.zip"
+          SHA=$(cat "dist/${{ steps.vars.outputs.bundle_name }}.zip.sha256")
+          python3 scripts/plan_snippet.py "$URL" "$SHA" "${{ steps.vars.outputs.runner_path }}" > "dist/${{ steps.vars.outputs.bundle_name }}.plan.json"
+          echo "Install plan generated for ${{ matrix.type }}"
+
+      - name: Upload artifact for release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.type }}
+          path: |
+            dist/${{ steps.vars.outputs.bundle_name }}.zip
+            dist/${{ steps.vars.outputs.bundle_name }}.zip.sha256
+            dist/${{ steps.vars.outputs.bundle_name }}.plan.json
+
+  # This job runs only after all build jobs succeed
+  # It creates a single GitHub Release with all the assets
+  publish:
+    runs-on: ubuntu-latest
+    needs: build # Depends on the build job
+    permissions:
+      contents: write # Required to create a release
+
+    steps:
+      - name: Download all release assets
+        uses: actions/download-artifact@v4
+        with:
+          path: dist/
+          pattern: release-assets-*
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          # This ensures all downloaded zip, sha256, and plan.json files are attached
+          files: dist/*
+          body: |
+            ## Release ${{ needs.build.outputs.version }}
+
+            Bundles and install plans for all server types are attached.

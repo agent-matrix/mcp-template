@@ -1,0 +1,7 @@
+/.venv
+.stdio-pid
+.sse-pid
+poetry.lock
+* copy*
+/src/sse/__pycache__
+/backup
