@@ -13,6 +13,16 @@ if [[ -z "$VER" || -z "$TYPE" ]]; then
   exit 1
 fi
 
+# Build an isolated stdio candidate without touching any published checksum.
+# The historical two-argument release path and other transports are independent.
+if [[ "$TYPE" == "stdio" && "${3:-}" == "--candidate" && $# == 4 ]]; then
+    exec python3 "$(dirname "$0")/stdio_candidate.py" "$VER" "$4"
+fi
+if [[ $# != 2 ]]; then
+    echo "Usage: $0 <version> <type> [--candidate <new-directory> (stdio only)]" >&2
+    exit 2
+fi
+
 SRC_DIR="src/${TYPE}"
 if [[ ! -d "$SRC_DIR" ]]; then
     echo "Error: Source directory ${SRC_DIR} not found."
